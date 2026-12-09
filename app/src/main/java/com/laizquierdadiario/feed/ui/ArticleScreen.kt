@@ -1,0 +1,234 @@
+package com.laizquierdadiario.feed.ui
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.viewinterop.AndroidView
+import com.laizquierdadiario.feed.data.Post
+import com.laizquierdadiario.feed.data.RssParser
+import com.laizquierdadiario.feed.util.openInBrowser
+import com.laizquierdadiario.feed.util.sharePost
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ArticleScreen(
+    post: Post,
+    isDark: Boolean,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val html = remember(post, isDark) { buildArticleHtml(post, isDark) }
+    val background = if (isDark) 0xFF0B0B0C.toInt() else 0xFFFFFFFF.toInt()
+
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = post.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { sharePost(context, post) }) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = "Compartir",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    IconButton(onClick = { openInBrowser(context, post.url) }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Abrir en el navegador",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
+        AndroidView(
+            factory = { ctx ->
+                createWebView(ctx, background)
+            },
+            update = { view ->
+                if (view.tag != html) {
+                    view.tag = html
+                    view.setBackgroundColor(background)
+                    view.loadDataWithBaseURL(
+                        RssParser.BASE_URL,
+                        html,
+                        "text/html",
+                        "UTF-8",
+                        null
+                    )
+                }
+            },
+            onRelease = { view -> view.destroy() },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun createWebView(context: android.content.Context, background: Int): WebView {
+    return WebView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        setBackgroundColor(background)
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.loadWithOverviewMode = true
+        settings.useWideViewPort = true
+        settings.textZoom = 100
+        settings.setSupportZoom(true)
+        settings.builtInZoomControls = true
+        settings.displayZoomControls = false
+        isHorizontalScrollBarEnabled = false
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val url = request?.url?.toString() ?: return false
+                if (url.startsWith(RssParser.BASE_URL)) return false
+                return try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    true
+                } catch (e: Exception) {
+                    true
+                }
+            }
+        }
+    }
+}
+
+private fun buildArticleHtml(post: Post, isDark: Boolean): String {
+    val background = if (isDark) "#0b0b0c" else "#ffffff"
+    val foreground = if (isDark) "#d7dadc" else "#1a1a1b"
+    val muted = if (isDark) "#818384" else "#7c7c7c"
+    val link = if (isDark) "#ff4500" else "#d93a00"
+    val divider = if (isDark) "#2a2a2c" else "#e8e8e9"
+    val quoteBackground = if (isDark) "#1a1a1b" else "#f4f4f5"
+
+    return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=2">
+        <base href="${RssParser.BASE_URL}">
+        <style>
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        body {
+            background: $background;
+            color: $foreground;
+            font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-size: 17px;
+            line-height: 1.65;
+            padding: 16px 16px 56px;
+            word-wrap: break-word;
+        }
+        h1, h2, h3, h4 { line-height: 1.3; margin: 20px 0 12px; }
+        p { margin: 0 0 16px; }
+        a { color: $link; text-decoration: none; }
+        img { max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; }
+        .rss_chapo { font-size: 19px; font-weight: 600; margin-bottom: 18px; }
+        .rss_texte p { margin-bottom: 16px; }
+        .spip_logo, .spip_logo_right, .spip_logo_left {
+            display: block; float: none; margin: 0 0 18px; width: 100%;
+        }
+        .spip_logo img { width: 100%; }
+        blockquote {
+            margin: 0 0 16px;
+            padding: 10px 14px;
+            background: $quoteBackground;
+            border-left: 3px solid $link;
+            border-radius: 0 8px 8px 0;
+            color: $muted;
+        }
+        pre, code {
+            background: $quoteBackground;
+            border-radius: 6px;
+            padding: 2px 6px;
+            font-size: 15px;
+        }
+        pre { padding: 12px; overflow-x: auto; }
+        table { border-collapse: collapse; max-width: 100%; margin: 0 0 16px; }
+        th, td { border: 1px solid $divider; padding: 6px 8px; }
+        hr { border: none; border-top: 1px solid $divider; margin: 24px 0; }
+        ul, ol { padding-left: 22px; margin: 0 0 16px; }
+        li { margin-bottom: 6px; }
+        figure { margin: 0 0 16px; }
+        figcaption { color: $muted; font-size: 13px; margin-top: 6px; }
+        .spip_signature, .signature, .note, .date {
+            color: $muted; font-size: 14px;
+        }
+        iframe { max-width: 100%; border: none; border-radius: 8px; }
+        </style>
+        </head>
+        <body>
+        <div class="date">${escapeHtml(post.author)} · ${formatDate(post.publishedAt)}</div>
+        ${post.bodyHtml}
+        </body>
+        </html>
+    """.trimIndent()
+}
+
+private fun formatDate(publishedAt: Long): String {
+    if (publishedAt <= 0L) return ""
+    val format = java.text.SimpleDateFormat("dd 'de' MMMM 'de' yyyy, HH:mm", java.util.Locale("es", "ES"))
+    return format.format(java.util.Date(publishedAt))
+}
+
+private fun escapeHtml(value: String): String = value
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")

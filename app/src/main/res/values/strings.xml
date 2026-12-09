@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">La Izquierda Diario</string>
+    <string name="feed_title">La Izquierda Diario</string>
+    <string name="refresh">Actualizar</string>
+    <string name="search">Buscar</string>
+    <string name="close_search">Cerrar búsqueda</string>
+    <string name="search_hint">Buscar noticias…</string>
+    <string name="vote_up">Votar a favor</string>
+    <string name="vote_down">Votar en contra</string>
+    <string name="share">Compartir</string>
+    <string name="open_browser">Abrir en el navegador</string>
+    <string name="back">Volver</string>
+    <string name="article">Nota</string>
+    <string name="retry">Reintentar</string>
+    <string name="error_generic">No se pudieron cargar las noticias.</string>
+    <string name="offline">Sin conexión. Mostrando lo disponible.</string>
+    <string name="empty_feed">No hay noticias por ahora.</string>
+    <string name="empty_search">Sin resultados para tu búsqueda.</string>
+    <string name="loading">Cargando noticias…</string>
+    <string name="tags_label">Temas</string>
+</resources>
