@@ -2,7 +2,10 @@ package com.laizquierdadiario.feed.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -25,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import com.laizquierdadiario.feed.data.Post
 import com.laizquierdadiario.feed.data.RssParser
+import com.laizquierdadiario.feed.data.Tag
+import com.laizquierdadiario.feed.data.Urls
 import com.laizquierdadiario.feed.util.openInBrowser
 import com.laizquierdadiario.feed.util.sharePost
 
@@ -41,6 +47,7 @@ fun ArticleScreen(
     post: Post,
     isDark: Boolean,
     onBack: () -> Unit,
+    onTagClick: (Tag) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -49,6 +56,10 @@ fun ArticleScreen(
     val renderKey = "${post.url}|$isDark|${post.bodyHtml.isNotBlank()}"
     var pageTitle by remember(post) { mutableStateOf(post.title) }
     val webViewHolder = remember { mutableStateOf<WebView?>(null) }
+    val currentTagClick by rememberUpdatedState(onTagClick)
+    val tagIndex = remember(post) {
+        post.tags.filter { it.url.isNotBlank() }.associateBy { Urls.normalize(it.url) }
+    }
 
     fun navigateBack() {
         val view = webViewHolder.value
@@ -103,9 +114,13 @@ fun ArticleScreen(
     ) { padding ->
         AndroidView(
             factory = { ctx ->
-                createWebView(ctx, background) { title ->
-                    if (title.isNotBlank()) pageTitle = title
-                }.also { webViewHolder.value = it }
+                createWebView(
+                    context = ctx,
+                    background = background,
+                    tagIndex = tagIndex,
+                    onTag = { tag -> currentTagClick(tag) },
+                    onTitle = { title -> if (title.isNotBlank()) pageTitle = title }
+                ).also { webViewHolder.value = it }
             },
             update = { view ->
                 if (view.tag != renderKey) {
@@ -136,6 +151,8 @@ fun ArticleScreen(
 private fun createWebView(
     context: android.content.Context,
     background: Int,
+    tagIndex: Map<String, Tag>,
+    onTag: (Tag) -> Unit,
     onTitle: (String) -> Unit
 ): WebView {
     return WebView(context).apply {
@@ -153,6 +170,7 @@ private fun createWebView(
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
         isHorizontalScrollBarEnabled = false
+        addJavascriptInterface(TagBridge(onTag), "AndroidBridge")
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
@@ -160,22 +178,60 @@ private fun createWebView(
             ): Boolean {
                 val uri = request?.url ?: return true
                 val scheme = uri.scheme?.lowercase() ?: return true
-                if (scheme == "http" || scheme == "https") return false
-                return try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    true
-                } catch (e: Exception) {
-                    true
+                if (scheme != "http" && scheme != "https") {
+                    return try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        true
+                    } catch (e: Exception) {
+                        true
+                    }
                 }
+                val matched = tagIndex[Urls.normalize(uri.toString())]
+                if (matched != null) {
+                    onTag(matched)
+                    return true
+                }
+                return false
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 view?.title?.trim()?.takeIf { it.isNotEmpty() }?.let(onTitle)
+                view?.evaluateJavascript(TAG_HOOK_SCRIPT, null)
             }
         }
     }
 }
+
+private class TagBridge(private val onTag: (Tag) -> Unit) {
+
+    @JavascriptInterface
+    fun onTag(url: String, name: String) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isEmpty()) return
+        val cleanName = name.replace(Regex("\\s+"), " ").trim()
+        Handler(Looper.getMainLooper()).post {
+            onTag(Tag(name = cleanName.ifEmpty { "Etiqueta" }, url = cleanUrl))
+        }
+    }
+}
+
+private val TAG_HOOK_SCRIPT = """
+(function(){
+  if (window.__lidTagHook) return;
+  window.__lidTagHook = true;
+  document.addEventListener('click', function(e){
+    var el = e.target;
+    while (el && el.nodeType === 1 && el.tagName !== 'A') { el = el.parentNode; }
+    if (!el || el.nodeType !== 1) { return; }
+    var rel = (el.getAttribute('rel') || '').toLowerCase();
+    if (rel.indexOf('tag') === -1) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    if (window.AndroidBridge) { AndroidBridge.onTag(el.href, el.textContent || ''); }
+  }, true);
+})();
+"""
 
 private fun buildArticleHtml(post: Post, isDark: Boolean): String {
     val body = if (post.bodyHtml.isNotBlank()) post.bodyHtml else ""

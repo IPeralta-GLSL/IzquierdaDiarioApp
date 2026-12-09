@@ -41,7 +41,11 @@ class MainActivity : ComponentActivity() {
                     openPost != null -> ArticleScreen(
                         post = openPost,
                         isDark = isDark,
-                        onBack = { openUrl = null }
+                        onBack = { openUrl = null },
+                        onTagClick = { tag ->
+                            openUrl = null
+                            feedViewModel.openTag(tag)
+                        }
                     )
 
                     tagState.tag != null -> TagFeedScreen(
