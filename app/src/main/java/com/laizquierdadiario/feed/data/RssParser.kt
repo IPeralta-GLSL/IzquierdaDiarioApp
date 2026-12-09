@@ -71,13 +71,14 @@ object RssParser {
                         posts.add(
                             Post(
                                 id = guid.trim().ifEmpty { url },
-                                title = HtmlText.normalize(HtmlText.stripTags(title)),
                                 url = url,
+                                title = HtmlText.normalize(HtmlText.stripTags(title)),
+                                kicker = "",
+                                summary = HtmlText.firstParagraph(content),
                                 author = HtmlText.normalize(HtmlText.stripTags(author))
                                     .ifEmpty { DEFAULT_AUTHOR },
-                                publishedAt = publishedAt,
-                                summary = HtmlText.firstParagraph(content),
                                 imageUrl = HtmlText.firstImage(content)?.let { absoluteUrl(it) },
+                                publishedAt = publishedAt,
                                 tags = tags.toList(),
                                 bodyHtml = content
                             )

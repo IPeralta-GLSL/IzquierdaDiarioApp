@@ -1,15 +1,18 @@
 package com.laizquierdadiario.feed.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +21,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,27 +41,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.laizquierdadiario.feed.R
 import com.laizquierdadiario.feed.data.Post
-import com.laizquierdadiario.feed.util.openInBrowser
-import com.laizquierdadiario.feed.util.sharePost
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedScreen(
     state: FeedUiState,
     onRefresh: () -> Unit,
-    onVote: (String, Int) -> Unit,
     onOpen: (Post) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
-
     val visiblePosts = remember(query, state.posts) {
         val needle = query.trim()
         if (needle.isEmpty()) {
@@ -65,6 +66,7 @@ fun FeedScreen(
         } else {
             state.posts.filter { post ->
                 post.title.contains(needle, ignoreCase = true) ||
+                    post.kicker.contains(needle, ignoreCase = true) ||
                     post.author.contains(needle, ignoreCase = true) ||
                     post.summary.contains(needle, ignoreCase = true) ||
                     post.tags.any { it.contains(needle, ignoreCase = true) }
@@ -75,9 +77,13 @@ fun FeedScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+            ) {
                 TopAppBar(
-                    title = { BrandTitle() },
+                    title = { BrandBar() },
                     actions = {
                         IconButton(onClick = { if (!state.refreshing) onRefresh() }) {
                             Icon(
@@ -96,8 +102,10 @@ fun FeedScreen(
                     onValueChange = { query = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    placeholder = { Text("Buscar en La Izquierda Diario", fontSize = 14.sp) },
+                        .padding(horizontal = 16.dp),
+                    placeholder = {
+                        Text("Buscar en La Izquierda Diario", fontSize = 14.sp)
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Search,
@@ -106,10 +114,10 @@ fun FeedScreen(
                         )
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline
                     ),
@@ -118,7 +126,8 @@ fun FeedScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
             }
         },
         containerColor = MaterialTheme.colorScheme.background
@@ -139,26 +148,37 @@ fun FeedScreen(
                 )
 
                 visiblePosts.isEmpty() -> EmptyState(
-                    message = if (query.isBlank()) "No hay noticias por ahora." else "Sin resultados para tu búsqueda."
+                    message = if (query.isBlank()) {
+                        "No hay noticias por ahora."
+                    } else {
+                        "Sin resultados para tu búsqueda."
+                    }
                 )
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 16.dp,
+                        bottom = 32.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    items(visiblePosts, key = { it.id }) { post ->
-                        PostCard(
+                    val lead = visiblePosts.first()
+                    item(key = "lead") {
+                        LeadStory(post = lead, onClick = { onOpen(lead) })
+                        Spacer(modifier = Modifier.height(20.dp))
+                        SectionHeader(title = "Últimas noticias")
+                    }
+                    items(visiblePosts.drop(1), key = { it.id }) { post ->
+                        NewsRow(
                             post = post,
-                            vote = state.votes[post.id] ?: 0,
-                            onVote = { onVote(post.id, it) },
-                            onClick = { onOpen(post) },
-                            onShare = { sharePost(context, post) },
-                            onOpenBrowser = { openInBrowser(context, post.url) }
+                            onClick = { onOpen(post) }
                         )
                     }
                     if (state.error != null) {
-                        item {
+                        item(key = "error") {
                             Text(
                                 text = "No se pudieron actualizar las noticias: ${state.error}",
                                 fontSize = 12.sp,
@@ -166,7 +186,7 @@ fun FeedScreen(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 8.dp)
+                                    .padding(vertical = 12.dp)
                             )
                         }
                     }
@@ -177,8 +197,16 @@ fun FeedScreen(
 }
 
 @Composable
-private fun BrandTitle() {
-    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+private fun BrandBar() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher),
+            contentDescription = null,
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(7.dp))
+        )
+        Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = "La Izquierda ",
             fontSize = 19.sp,
@@ -212,8 +240,8 @@ private fun ErrorState(message: String, onRetry: () -> Unit) {
     ) {
         Text(
             text = "No se pudieron cargar las noticias.",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onBackground
         )

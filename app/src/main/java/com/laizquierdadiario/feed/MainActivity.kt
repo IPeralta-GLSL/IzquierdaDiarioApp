@@ -44,7 +44,6 @@ class MainActivity : ComponentActivity() {
                     FeedScreen(
                         state = state,
                         onRefresh = feedViewModel::refresh,
-                        onVote = feedViewModel::vote,
                         onOpen = { post -> openUrl = post.url }
                     )
                 }

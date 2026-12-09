@@ -43,6 +43,7 @@ fun ArticleScreen(
     val context = LocalContext.current
     val html = remember(post, isDark) { buildArticleHtml(post, isDark) }
     val background = if (isDark) 0xFF0B0B0C.toInt() else 0xFFFFFFFF.toInt()
+    val renderKey = "${post.url}|$isDark|${post.bodyHtml.isNotBlank()}"
 
     Scaffold(
         modifier = modifier,
@@ -93,16 +94,20 @@ fun ArticleScreen(
                 createWebView(ctx, background)
             },
             update = { view ->
-                if (view.tag != html) {
-                    view.tag = html
+                if (view.tag != renderKey) {
+                    view.tag = renderKey
                     view.setBackgroundColor(background)
-                    view.loadDataWithBaseURL(
-                        RssParser.BASE_URL,
-                        html,
-                        "text/html",
-                        "UTF-8",
-                        null
-                    )
+                    if (post.bodyHtml.isNotBlank()) {
+                        view.loadDataWithBaseURL(
+                            RssParser.BASE_URL,
+                            html,
+                            "text/html",
+                            "UTF-8",
+                            null
+                        )
+                    } else {
+                        view.loadUrl(post.url)
+                    }
                 }
             },
             onRelease = { view -> view.destroy() },
@@ -135,8 +140,7 @@ private fun createWebView(context: android.content.Context, background: Int): We
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                val url = request?.url?.toString() ?: return false
-                if (url.startsWith(RssParser.BASE_URL)) return false
+                val url = request?.url?.toString() ?: return true
                 return try {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     true
@@ -149,10 +153,11 @@ private fun createWebView(context: android.content.Context, background: Int): We
 }
 
 private fun buildArticleHtml(post: Post, isDark: Boolean): String {
+    val body = if (post.bodyHtml.isNotBlank()) post.bodyHtml else ""
     val background = if (isDark) "#0b0b0c" else "#ffffff"
     val foreground = if (isDark) "#d7dadc" else "#1a1a1b"
     val muted = if (isDark) "#818384" else "#7c7c7c"
-    val link = if (isDark) "#ff4500" else "#d93a00"
+    val link = if (isDark) "#c75570" else "#a1344e"
     val divider = if (isDark) "#2a2a2c" else "#e8e8e9"
     val quoteBackground = if (isDark) "#1a1a1b" else "#f4f4f5"
 
@@ -215,7 +220,7 @@ private fun buildArticleHtml(post: Post, isDark: Boolean): String {
         </head>
         <body>
         <div class="date">${escapeHtml(post.author)} · ${formatDate(post.publishedAt)}</div>
-        ${post.bodyHtml}
+        $body
         </body>
         </html>
     """.trimIndent()
