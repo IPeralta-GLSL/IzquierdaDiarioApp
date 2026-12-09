@@ -2,6 +2,7 @@ package com.laizquierdadiario.feed.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -27,10 +29,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.laizquierdadiario.feed.data.Post
+import com.laizquierdadiario.feed.data.Tag
 import com.laizquierdadiario.feed.util.TimeAgo
 
 @Composable
-fun LeadStory(post: Post, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun LeadStory(
+    post: Post,
+    onClick: () -> Unit,
+    onTagClick: (Tag) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -85,6 +93,37 @@ fun LeadStory(post: Post, onClick: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 MetaLine(post = post)
+                val linkedTags = post.tags.filter { it.url.isNotBlank() }.take(8)
+                if (linkedTags.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        linkedTags.forEach { tag ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                                    )
+                                    .clickable { onTagClick(tag) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = tag.name,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

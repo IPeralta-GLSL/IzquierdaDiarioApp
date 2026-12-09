@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.laizquierdadiario.feed.R
 import com.laizquierdadiario.feed.data.Post
+import com.laizquierdadiario.feed.data.Tag
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +57,7 @@ fun FeedScreen(
     state: FeedUiState,
     onRefresh: () -> Unit,
     onOpen: (Post) -> Unit,
+    onTagClick: (Tag) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -69,7 +71,7 @@ fun FeedScreen(
                     post.kicker.contains(needle, ignoreCase = true) ||
                     post.author.contains(needle, ignoreCase = true) ||
                     post.summary.contains(needle, ignoreCase = true) ||
-                    post.tags.any { it.contains(needle, ignoreCase = true) }
+                    post.tags.any { it.name.contains(needle, ignoreCase = true) }
             }
         }
     }
@@ -167,7 +169,11 @@ fun FeedScreen(
                 ) {
                     val lead = visiblePosts.first()
                     item(key = "lead") {
-                        LeadStory(post = lead, onClick = { onOpen(lead) })
+                        LeadStory(
+                            post = lead,
+                            onClick = { onOpen(lead) },
+                            onTagClick = onTagClick
+                        )
                         Spacer(modifier = Modifier.height(20.dp))
                         SectionHeader(title = "Últimas noticias")
                     }

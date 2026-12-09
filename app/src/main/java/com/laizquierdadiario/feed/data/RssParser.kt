@@ -15,6 +15,10 @@ object RssParser {
     const val BASE_URL = "https://www.laizquierdadiario.com/"
     private const val DEFAULT_AUTHOR = "La Izquierda Diario"
 
+    private val anchorPattern = Regex("<a\\b([^>]*)>([\\s\\S]*?)</a>", RegexOption.IGNORE_CASE)
+    private val relTagPattern = Regex("rel\\s*=\\s*[\"']tag[\"']", RegexOption.IGNORE_CASE)
+    private val hrefPattern = Regex("href\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
+
     fun parse(xml: String): List<Post> =
         parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
 
@@ -31,7 +35,7 @@ object RssParser {
         var author = ""
         var summary = ""
         var body = ""
-        val tags = mutableListOf<String>()
+        val subjects = mutableListOf<String>()
         var insideItem = false
 
         var event = parser.eventType
@@ -48,7 +52,7 @@ object RssParser {
                         author = ""
                         summary = ""
                         body = ""
-                        tags.clear()
+                        subjects.clear()
                     } else if (insideItem) {
                         when (name) {
                             "title" -> title = parser.nextText()
@@ -57,7 +61,7 @@ object RssParser {
                             "date" -> publishedAt = parseDate(parser.nextText())
                             "creator" -> if (author.isBlank()) author = parser.nextText()
                             "subject" -> parser.nextText().trim().takeIf { it.isNotEmpty() }
-                                ?.let { tags.add(it) }
+                                ?.let { subjects.add(it) }
                             "description" -> summary = parser.nextText()
                             "encoded" -> body = parser.nextText()
                         }
@@ -79,7 +83,7 @@ object RssParser {
                                     .ifEmpty { DEFAULT_AUTHOR },
                                 imageUrl = HtmlText.firstImage(content)?.let { absoluteUrl(it) },
                                 publishedAt = publishedAt,
-                                tags = tags.toList(),
+                                tags = parseTags(summary, subjects),
                                 bodyHtml = content
                             )
                         )
@@ -89,6 +93,21 @@ object RssParser {
             event = parser.next()
         }
         return posts
+    }
+
+    private fun parseTags(descriptionHtml: String, subjects: List<String>): List<Tag> {
+        val linked = LinkedHashMap<String, Tag>()
+        for (match in anchorPattern.findAll(descriptionHtml)) {
+            val attributes = match.groupValues[1]
+            if (!relTagPattern.containsMatchIn(attributes)) continue
+            val href = hrefPattern.find(attributes)?.groupValues?.get(1) ?: continue
+            val name = HtmlText.normalize(HtmlText.stripTags(match.groupValues[2]))
+            if (name.isEmpty()) continue
+            val absolute = absoluteUrl(href)
+            linked[Urls.normalize(absolute)] = Tag(name = name, url = absolute)
+        }
+        if (linked.isNotEmpty()) return linked.values.toList()
+        return subjects.filter { it.isNotBlank() }.map { Tag(name = it, url = "") }
     }
 
     private fun absoluteUrl(raw: String): String {

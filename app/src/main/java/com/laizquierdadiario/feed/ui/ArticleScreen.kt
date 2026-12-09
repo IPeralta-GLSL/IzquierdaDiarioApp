@@ -2,11 +2,11 @@ package com.laizquierdadiario.feed.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -22,7 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +47,15 @@ fun ArticleScreen(
     val html = remember(post, isDark) { buildArticleHtml(post, isDark) }
     val background = if (isDark) 0xFF0B0B0C.toInt() else 0xFFFFFFFF.toInt()
     val renderKey = "${post.url}|$isDark|${post.bodyHtml.isNotBlank()}"
+    var pageTitle by remember(post) { mutableStateOf(post.title) }
+    val webViewHolder = remember { mutableStateOf<WebView?>(null) }
+
+    fun navigateBack() {
+        val view = webViewHolder.value
+        if (view != null && view.canGoBack()) view.goBack() else onBack()
+    }
+
+    BackHandler { navigateBack() }
 
     Scaffold(
         modifier = modifier,
@@ -51,14 +63,14 @@ fun ArticleScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = post.title,
+                        text = pageTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleMedium
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { navigateBack() }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Volver",
@@ -91,7 +103,9 @@ fun ArticleScreen(
     ) { padding ->
         AndroidView(
             factory = { ctx ->
-                createWebView(ctx, background)
+                createWebView(ctx, background) { title ->
+                    if (title.isNotBlank()) pageTitle = title
+                }.also { webViewHolder.value = it }
             },
             update = { view ->
                 if (view.tag != renderKey) {
@@ -119,7 +133,11 @@ fun ArticleScreen(
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-private fun createWebView(context: android.content.Context, background: Int): WebView {
+private fun createWebView(
+    context: android.content.Context,
+    background: Int,
+    onTitle: (String) -> Unit
+): WebView {
     return WebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -140,13 +158,20 @@ private fun createWebView(context: android.content.Context, background: Int): We
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                val url = request?.url?.toString() ?: return true
+                val uri = request?.url ?: return true
+                val scheme = uri.scheme?.lowercase() ?: return true
+                if (scheme == "http" || scheme == "https") return false
                 return try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                     true
                 } catch (e: Exception) {
                     true
                 }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                view?.title?.trim()?.takeIf { it.isNotEmpty() }?.let(onTitle)
             }
         }
     }
@@ -219,7 +244,7 @@ private fun buildArticleHtml(post: Post, isDark: Boolean): String {
         </style>
         </head>
         <body>
-        <div class="date">${escapeHtml(post.author)} · ${formatDate(post.publishedAt)}</div>
+        <div class="date">${escapeHtml(post.author)} Â· ${formatDate(post.publishedAt)}</div>
         $body
         </body>
         </html>

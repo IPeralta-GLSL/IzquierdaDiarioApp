@@ -14,9 +14,14 @@ import java.util.concurrent.TimeUnit
 class PostRepository(private val client: OkHttpClient) {
 
     suspend fun fetchFeed(forceNetwork: Boolean = false): List<Post> =
+        fetchList(HOME_URL, forceNetwork)
+
+    suspend fun fetchTag(url: String, forceNetwork: Boolean = false): List<Post> =
+        fetchList(url, forceNetwork)
+
+    private suspend fun fetchList(url: String, forceNetwork: Boolean): List<Post> =
         withContext(Dispatchers.IO) {
-            val homeHtml = request(HOME_URL, forceNetwork)
-            val homePosts = HomeParser.parse(homeHtml)
+            val homePosts = HomeParser.parse(request(url, forceNetwork))
             val rssPosts = try {
                 RssParser.parse(request(RSS_URL, forceNetwork))
             } catch (e: Exception) {
@@ -74,7 +79,7 @@ class PostRepository(private val client: OkHttpClient) {
         rssPosts.forEach { post ->
             val key = Urls.normalize(post.url)
             if (!seen.add(key)) return@forEach
-            merged.add(post.copy(kicker = post.tags.firstOrNull().orEmpty()))
+            merged.add(post.copy(kicker = post.tags.firstOrNull()?.name.orEmpty()))
         }
 
         return merged

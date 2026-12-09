@@ -9,6 +9,6 @@ data class Post(
     val author: String,
     val imageUrl: String?,
     val publishedAt: Long,
-    val tags: List<String>,
+    val tags: List<Tag>,
     val bodyHtml: String
 )
