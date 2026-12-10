@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -71,6 +72,7 @@ import com.laizquierdadiario.feed.data.Tag
 fun FeedScreen(
     state: FeedUiState,
     listState: LazyListState,
+    onOpenSettings: () -> Unit,
     onRefresh: () -> Unit,
     onOpen: (Post) -> Unit,
     onTagClick: (Tag) -> Unit,
@@ -289,10 +291,10 @@ fun FeedScreen(
                             )
                         }
                     }
-                    IconButton(onClick = { if (!state.refreshing) onRefresh() }) {
+                    IconButton(onClick = onOpenSettings) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Actualizar",
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Ajustes",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }

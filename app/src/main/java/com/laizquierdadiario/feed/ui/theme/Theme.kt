@@ -11,6 +11,8 @@ val PortalRed = Color(0xFFA1344E)
 val PortalRedBright = Color(0xFFC75570)
 val InkBlack = Color(0xFF141619)
 
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
 private val LightScheme = lightColorScheme(
     primary = PortalRed,
     onPrimary = Color.White,

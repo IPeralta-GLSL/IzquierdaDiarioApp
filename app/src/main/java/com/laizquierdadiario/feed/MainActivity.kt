@@ -1,5 +1,6 @@
 package com.laizquierdadiario.feed
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -10,14 +11,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.laizquierdadiario.feed.ui.ArticleScreen
 import com.laizquierdadiario.feed.ui.FeedScreen
 import com.laizquierdadiario.feed.ui.FeedViewModel
+import com.laizquierdadiario.feed.ui.SettingsScreen
 import com.laizquierdadiario.feed.ui.TagFeedScreen
 import com.laizquierdadiario.feed.ui.theme.AppTheme
+import com.laizquierdadiario.feed.ui.theme.ThemeMode
 
 class MainActivity : ComponentActivity() {
 
@@ -28,15 +33,34 @@ class MainActivity : ComponentActivity() {
             val feedViewModel: FeedViewModel = viewModel()
             val state by feedViewModel.state.collectAsState()
             val tagState by feedViewModel.tagState.collectAsState()
-            val isDark = isSystemInDarkTheme()
+            val context = LocalContext.current
+            val prefs = remember {
+                context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+            }
+            var themeMode by remember {
+                mutableStateOf(
+                    ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme_mode", null) }
+                        ?: ThemeMode.SYSTEM
+                )
+            }
+            val isDark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
             var openUrl by rememberSaveable { mutableStateOf<String?>(null) }
+            var openSettings by rememberSaveable { mutableStateOf(false) }
             val openPost = state.posts.firstOrNull { it.url == openUrl }
                 ?: tagState.posts.firstOrNull { it.url == openUrl }
             val feedListState = rememberLazyListState()
             val tagListState = rememberLazyListState()
 
             BackHandler(enabled = openUrl == null) {
-                feedViewModel.closeTag()
+                if (openSettings) {
+                    openSettings = false
+                } else {
+                    feedViewModel.closeTag()
+                }
             }
 
             AppTheme(darkTheme = isDark) {
@@ -51,6 +75,15 @@ class MainActivity : ComponentActivity() {
                         }
                     )
 
+                    openSettings -> SettingsScreen(
+                        themeMode = themeMode,
+                        onThemeModeChange = { mode ->
+                            themeMode = mode
+                            prefs.edit().putString("theme_mode", mode.name).apply()
+                        },
+                        onBack = { openSettings = false }
+                    )
+
                     tagState.tag != null -> TagFeedScreen(
                         state = tagState,
                         listState = tagListState,
@@ -63,6 +96,7 @@ class MainActivity : ComponentActivity() {
                     else -> FeedScreen(
                         state = state,
                         listState = feedListState,
+                        onOpenSettings = { openSettings = true },
                         onRefresh = feedViewModel::refresh,
                         onOpen = { post -> openUrl = post.url },
                         onTagClick = { tag -> feedViewModel.openTag(tag) }
