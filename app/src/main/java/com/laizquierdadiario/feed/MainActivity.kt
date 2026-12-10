@@ -6,7 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -14,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.laizquierdadiario.feed.ui.ArticleScreen
@@ -64,43 +73,58 @@ class MainActivity : ComponentActivity() {
             }
 
             AppTheme(darkTheme = isDark) {
-                when {
-                    openPost != null -> ArticleScreen(
-                        post = openPost,
-                        isDark = isDark,
-                        onBack = { openUrl = null },
-                        onTagClick = { tag ->
-                            openUrl = null
-                            feedViewModel.openTag(tag)
-                        }
-                    )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when {
+                        openPost != null -> ArticleScreen(
+                            post = openPost,
+                            isDark = isDark,
+                            onBack = { openUrl = null },
+                            onTagClick = { tag ->
+                                openUrl = null
+                                feedViewModel.openTag(tag)
+                            }
+                        )
 
-                    openSettings -> SettingsScreen(
-                        themeMode = themeMode,
-                        onThemeModeChange = { mode ->
-                            themeMode = mode
-                            prefs.edit().putString("theme_mode", mode.name).apply()
-                        },
-                        onBack = { openSettings = false }
-                    )
+                        tagState.tag != null -> TagFeedScreen(
+                            state = tagState,
+                            listState = tagListState,
+                            onRefresh = feedViewModel::refreshTag,
+                            onBack = feedViewModel::closeTag,
+                            onOpen = { post -> openUrl = post.url },
+                            onTagClick = { tag -> feedViewModel.openTag(tag) }
+                        )
 
-                    tagState.tag != null -> TagFeedScreen(
-                        state = tagState,
-                        listState = tagListState,
-                        onRefresh = feedViewModel::refreshTag,
-                        onBack = feedViewModel::closeTag,
-                        onOpen = { post -> openUrl = post.url },
-                        onTagClick = { tag -> feedViewModel.openTag(tag) }
-                    )
+                        else -> FeedScreen(
+                            state = state,
+                            listState = feedListState,
+                            onOpenSettings = { openSettings = true },
+                            onRefresh = feedViewModel::refresh,
+                            onOpen = { post -> openUrl = post.url },
+                            onTagClick = { tag -> feedViewModel.openTag(tag) }
+                        )
+                    }
 
-                    else -> FeedScreen(
-                        state = state,
-                        listState = feedListState,
-                        onOpenSettings = { openSettings = true },
-                        onRefresh = feedViewModel::refresh,
-                        onOpen = { post -> openUrl = post.url },
-                        onTagClick = { tag -> feedViewModel.openTag(tag) }
-                    )
+                    AnimatedVisibility(
+                        visible = openSettings,
+                        enter = slideInHorizontally(
+                            animationSpec = tween(260),
+                            initialOffsetX = { it }
+                        ) + fadeIn(animationSpec = tween(260)),
+                        exit = slideOutHorizontally(
+                            animationSpec = tween(260),
+                            targetOffsetX = { it }
+                        ) + fadeOut(animationSpec = tween(260)),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        SettingsScreen(
+                            themeMode = themeMode,
+                            onThemeModeChange = { mode ->
+                                themeMode = mode
+                                prefs.edit().putString("theme_mode", mode.name).apply()
+                            },
+                            onBack = { openSettings = false }
+                        )
+                    }
                 }
             }
         }
