@@ -231,7 +231,7 @@ private val TAG_HOOK_SCRIPT = """
 """
 
 private fun buildArticleHtml(post: Post, isDark: Boolean, page: ArticlePage?): String {
-    val body = articleBody(post, page)
+    val body = embedVideos(articleBody(post, page))
     val background = if (isDark) "#0b0b0c" else "#ffffff"
     val foreground = if (isDark) "#d7dadc" else "#1a1a1b"
     val muted = if (isDark) "#818384" else "#7c7c7c"
@@ -314,6 +314,46 @@ private fun buildArticleHtml(post: Post, isDark: Boolean, page: ArticlePage?): S
             line-height: 1.4;
         }
         .cover { width: 100%; margin: 0 0 16px; }
+        .video-link { display: block; position: relative; margin: 0 0 16px; }
+        .video-thumb {
+            display: block;
+            position: relative;
+            width: 100%;
+            padding-top: 56.25%;
+            background: #000000;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .video-thumb img {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            margin: 0;
+            border-radius: 0;
+        }
+        .video-play {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 68px;
+            height: 46px;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 10px;
+        }
+        .video-play::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 54%;
+            transform: translate(-50%, -50%);
+            border-style: solid;
+            border-width: 10px 0 10px 16px;
+            border-color: transparent transparent transparent #ffffff;
+        }
         .rss_chapo { font-size: 19px; font-weight: 600; margin-bottom: 18px; }
         .rss_texte p { margin-bottom: 16px; }
         .spip_logo, .spip_logo_right, .spip_logo_left {
@@ -345,7 +385,7 @@ private fun buildArticleHtml(post: Post, isDark: Boolean, page: ArticlePage?): S
         .spip_signature, .signature, .note, .date {
             color: $muted; font-size: 14px;
         }
-        iframe { max-width: 100%; border: none; border-radius: 8px; }
+        iframe { max-width: 100%; width: 100%; height: 250px; border: none; border-radius: 8px; }
         </style>
         </head>
         <body>
@@ -382,6 +422,50 @@ private fun buildMeta(post: Post, page: ArticlePage?): String {
         append("</div></div>")
     }
 }
+
+private val iframePattern = Regex(
+    "(?is)<iframe\\b[^>]*?src\\s*=\\s*[\"']([^\"']+)[\"'][^>]*?>\\s*</iframe>"
+)
+private val anchorPattern = Regex(
+    "(?is)<a\\b[^>]*?href\\s*=\\s*[\"'](https?://[^\"']+)[\"'][^>]*?>[\\s\\S]*?</a>"
+)
+private val youtubeIdPatterns = listOf(
+    Regex("youtube\\.com/embed/([A-Za-z0-9_-]+)"),
+    Regex("youtube\\.com/live/([A-Za-z0-9_-]+)"),
+    Regex("youtube\\.com/shorts/([A-Za-z0-9_-]+)"),
+    Regex("youtube\\.com/watch\\?[^\"']*?v=([A-Za-z0-9_-]+)"),
+    Regex("youtu\\.be/([A-Za-z0-9_-]+)")
+)
+
+private fun embedVideos(html: String): String {
+    val withLinks = anchorPattern.replace(html) { match ->
+        val id = youtubeId(match.groupValues[1])
+        if (id != null) videoCard(id) else match.value
+    }
+    return iframePattern.replace(withLinks) { match ->
+        val id = youtubeId(match.groupValues[1])
+        if (id != null) videoCard(id) else match.value
+    }
+}
+
+private fun youtubeId(url: String): String? {
+    for (pattern in youtubeIdPatterns) {
+        val match = pattern.find(url) ?: continue
+        val id = match.groupValues[1]
+        if (id.isNotEmpty()) return id
+    }
+    return null
+}
+
+private fun videoCard(id: String): String =
+    """
+    <a class="video-link" href="https://www.youtube.com/watch?v=$id">
+    <span class="video-thumb">
+    <img src="https://i.ytimg.com/vi/$id/hqdefault.jpg" alt="YouTube" onerror="this.style.display='none'">
+    <span class="video-play"></span>
+    </span>
+    </a>
+    """.trimIndent()
 
 private fun articleBody(post: Post, page: ArticlePage?): String {
     if (post.bodyHtml.isNotBlank()) return post.bodyHtml

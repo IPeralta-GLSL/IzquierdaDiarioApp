@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -42,6 +43,7 @@ import com.laizquierdadiario.feed.data.Tag
 @Composable
 fun TagFeedScreen(
     state: TagFeedUiState,
+    listState: LazyListState,
     onRefresh: () -> Unit,
     onBack: () -> Unit,
     onOpen: (Post) -> Unit,
@@ -117,6 +119,7 @@ fun TagFeedScreen(
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,

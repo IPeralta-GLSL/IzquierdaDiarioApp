@@ -31,13 +31,19 @@ data class ArticlePage(
 
         fun parse(html: String, baseUrl: String): ArticlePage {
             val document = Jsoup.parse(html, baseUrl)
+            val mediaElement = document.selectFirst("section.img-articulo")
             val bodyElement = document.selectFirst(".box-articulo__texto")
-            bodyElement?.select("script")?.forEach { it.remove() }
+            bodyElement?.select("script, style")?.forEach { it.remove() }
+            mediaElement?.select("script, style")?.forEach { it.remove() }
+            val body = listOfNotNull(mediaElement, bodyElement)
+                .map { it.html() }
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
             val avatarElement = document.selectFirst(".box-autores-articulo .box__autor-articulo img")
                 ?: document.selectFirst(".contenedor-articulo-autor__img img")
             val dateText = document.selectFirst(".bajada-articulo .date")?.text().orEmpty()
             return ArticlePage(
-                bodyHtml = bodyElement?.html().orEmpty(),
+                bodyHtml = body,
                 authorAvatar = avatarSource(avatarElement),
                 publishedAt = parseDate(dateText)
             )

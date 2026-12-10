@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,8 @@ class MainActivity : ComponentActivity() {
             var openUrl by rememberSaveable { mutableStateOf<String?>(null) }
             val openPost = state.posts.firstOrNull { it.url == openUrl }
                 ?: tagState.posts.firstOrNull { it.url == openUrl }
+            val feedListState = rememberLazyListState()
+            val tagListState = rememberLazyListState()
 
             BackHandler(enabled = openUrl == null) {
                 feedViewModel.closeTag()
@@ -50,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
                     tagState.tag != null -> TagFeedScreen(
                         state = tagState,
+                        listState = tagListState,
                         onRefresh = feedViewModel::refreshTag,
                         onBack = feedViewModel::closeTag,
                         onOpen = { post -> openUrl = post.url },
@@ -58,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
                     else -> FeedScreen(
                         state = state,
+                        listState = feedListState,
                         onRefresh = feedViewModel::refresh,
                         onOpen = { post -> openUrl = post.url },
                         onTagClick = { tag -> feedViewModel.openTag(tag) }

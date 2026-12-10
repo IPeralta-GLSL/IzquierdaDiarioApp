@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -66,6 +67,7 @@ import com.laizquierdadiario.feed.data.Tag
 @Composable
 fun FeedScreen(
     state: FeedUiState,
+    listState: LazyListState,
     onRefresh: () -> Unit,
     onOpen: (Post) -> Unit,
     onTagClick: (Tag) -> Unit,
@@ -221,6 +223,7 @@ fun FeedScreen(
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
