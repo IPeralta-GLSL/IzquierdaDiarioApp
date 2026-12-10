@@ -21,10 +21,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,9 +32,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
+import com.laizquierdadiario.feed.data.ArticlePage
 import com.laizquierdadiario.feed.data.Post
+import com.laizquierdadiario.feed.data.PostRepository
 import com.laizquierdadiario.feed.data.RssParser
 import com.laizquierdadiario.feed.data.Tag
 import com.laizquierdadiario.feed.data.Urls
@@ -51,37 +52,35 @@ fun ArticleScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val html = remember(post, isDark) { buildArticleHtml(post, isDark) }
+    val repository = remember { PostRepository(PostRepository.sharedClient(context)) }
+    var page by remember(post) { mutableStateOf<ArticlePage?>(null) }
+
+    LaunchedEffect(post.url) {
+        val fetched = repository.fetchArticle(post.url) ?: return@LaunchedEffect
+        val key = enrichmentKey(fetched, post)
+        if (key.isNotEmpty() && key != enrichmentKey(page, post)) {
+            page = fetched
+        }
+    }
+
+    val pageKey = enrichmentKey(page, post)
+    val html = remember(post, isDark, page) { buildArticleHtml(post, isDark, page) }
     val background = if (isDark) 0xFF0B0B0C.toInt() else 0xFFFFFFFF.toInt()
-    val renderKey = "${post.url}|$isDark|${post.bodyHtml.isNotBlank()}"
-    var pageTitle by remember(post) { mutableStateOf(post.title) }
-    val webViewHolder = remember { mutableStateOf<WebView?>(null) }
+    val renderKey = "${post.url}|$isDark|$pageKey"
     val currentTagClick by rememberUpdatedState(onTagClick)
     val tagIndex = remember(post) {
         post.tags.filter { it.url.isNotBlank() }.associateBy { Urls.normalize(it.url) }
     }
 
-    fun navigateBack() {
-        val view = webViewHolder.value
-        if (view != null && view.canGoBack()) view.goBack() else onBack()
-    }
-
-    BackHandler { navigateBack() }
+    BackHandler { onBack() }
 
     Scaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = pageTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                },
+                title = {},
                 navigationIcon = {
-                    IconButton(onClick = { navigateBack() }) {
+                    IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Volver",
@@ -118,25 +117,20 @@ fun ArticleScreen(
                     context = ctx,
                     background = background,
                     tagIndex = tagIndex,
-                    onTag = { tag -> currentTagClick(tag) },
-                    onTitle = { title -> if (title.isNotBlank()) pageTitle = title }
-                ).also { webViewHolder.value = it }
+                    onTag = { tag -> currentTagClick(tag) }
+                )
             },
             update = { view ->
                 if (view.tag != renderKey) {
                     view.tag = renderKey
                     view.setBackgroundColor(background)
-                    if (post.bodyHtml.isNotBlank()) {
-                        view.loadDataWithBaseURL(
-                            RssParser.BASE_URL,
-                            html,
-                            "text/html",
-                            "UTF-8",
-                            null
-                        )
-                    } else {
-                        view.loadUrl(post.url)
-                    }
+                    view.loadDataWithBaseURL(
+                        RssParser.BASE_URL,
+                        html,
+                        "text/html",
+                        "UTF-8",
+                        null
+                    )
                 }
             },
             onRelease = { view -> view.destroy() },
@@ -147,13 +141,21 @@ fun ArticleScreen(
     }
 }
 
+private fun enrichmentKey(page: ArticlePage?, post: Post): String {
+    if (page == null) return ""
+    return listOfNotNull(
+        page.authorAvatar,
+        page.bodyHtml.takeIf { it.isNotBlank() && post.bodyHtml.isBlank() },
+        page.publishedAt.takeIf { it > 0L && post.publishedAt <= 0L }
+    ).joinToString("|")
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 private fun createWebView(
     context: android.content.Context,
     background: Int,
     tagIndex: Map<String, Tag>,
-    onTag: (Tag) -> Unit,
-    onTitle: (String) -> Unit
+    onTag: (Tag) -> Unit
 ): WebView {
     return WebView(context).apply {
         layoutParams = ViewGroup.LayoutParams(
@@ -177,26 +179,21 @@ private fun createWebView(
                 request: WebResourceRequest?
             ): Boolean {
                 val uri = request?.url ?: return true
-                val scheme = uri.scheme?.lowercase() ?: return true
-                if (scheme != "http" && scheme != "https") {
-                    return try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        true
-                    } catch (e: Exception) {
-                        true
-                    }
-                }
                 val matched = tagIndex[Urls.normalize(uri.toString())]
                 if (matched != null) {
                     onTag(matched)
                     return true
                 }
-                return false
+                return try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    true
+                } catch (e: Exception) {
+                    true
+                }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                view?.title?.trim()?.takeIf { it.isNotEmpty() }?.let(onTitle)
                 view?.evaluateJavascript(TAG_HOOK_SCRIPT, null)
             }
         }
@@ -233,14 +230,25 @@ private val TAG_HOOK_SCRIPT = """
 })();
 """
 
-private fun buildArticleHtml(post: Post, isDark: Boolean): String {
-    val body = if (post.bodyHtml.isNotBlank()) post.bodyHtml else ""
+private fun buildArticleHtml(post: Post, isDark: Boolean, page: ArticlePage?): String {
+    val body = articleBody(post, page)
     val background = if (isDark) "#0b0b0c" else "#ffffff"
     val foreground = if (isDark) "#d7dadc" else "#1a1a1b"
     val muted = if (isDark) "#818384" else "#7c7c7c"
     val link = if (isDark) "#c75570" else "#a1344e"
     val divider = if (isDark) "#2a2a2c" else "#e8e8e9"
     val quoteBackground = if (isDark) "#1a1a1b" else "#f4f4f5"
+    val kicker = if (post.kicker.isNotBlank()) {
+        """<div class="kicker">${escapeHtml(post.kicker)}</div>"""
+    } else {
+        ""
+    }
+    val title = if (post.title.isNotBlank()) {
+        """<div class="article-title">${escapeHtml(post.title)}</div>"""
+    } else {
+        ""
+    }
+    val meta = buildMeta(post, page)
 
     return """
         <!DOCTYPE html>
@@ -265,6 +273,47 @@ private fun buildArticleHtml(post: Post, isDark: Boolean): String {
         p { margin: 0 0 16px; }
         a { color: $link; text-decoration: none; }
         img { max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; }
+        .kicker {
+            color: $link;
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            margin: 0 0 8px;
+        }
+        .article-title {
+            color: $link;
+            font-size: 25px;
+            line-height: 1.25;
+            font-weight: 700;
+            margin: 0 0 16px;
+        }
+        .meta {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0 0 20px;
+        }
+        .meta .avatar {
+            width: 44px;
+            height: 44px;
+            min-width: 44px;
+            border-radius: 50%;
+            object-fit: cover;
+            margin: 0;
+        }
+        .meta .meta-author {
+            color: $foreground;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+        .meta .meta-date {
+            color: $muted;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .cover { width: 100%; margin: 0 0 16px; }
         .rss_chapo { font-size: 19px; font-weight: 600; margin-bottom: 18px; }
         .rss_texte p { margin-bottom: 16px; }
         .spip_logo, .spip_logo_right, .spip_logo_left {
@@ -300,11 +349,57 @@ private fun buildArticleHtml(post: Post, isDark: Boolean): String {
         </style>
         </head>
         <body>
-        <div class="date">${escapeHtml(post.author)} Â· ${formatDate(post.publishedAt)}</div>
+        $kicker
+        $title
+        $meta
         $body
         </body>
         </html>
     """.trimIndent()
+}
+
+private fun buildMeta(post: Post, page: ArticlePage?): String {
+    val avatarUrl = page?.authorAvatar.orEmpty()
+    val author = post.author.trim()
+    val publishedAt = if (post.publishedAt > 0L) post.publishedAt else page?.publishedAt ?: 0L
+    val date = formatDate(publishedAt)
+    if (avatarUrl.isEmpty() && author.isEmpty() && date.isEmpty()) return ""
+    return buildString {
+        append("""<div class="meta">""")
+        if (avatarUrl.isNotEmpty()) {
+            append(
+                """<img class="avatar" src="${escapeHtml(avatarUrl)}" alt="" """ +
+                    """onerror="this.style.display='none'">"""
+            )
+        }
+        append("""<div class="meta-text">""")
+        if (author.isNotEmpty()) {
+            append("""<div class="meta-author">${escapeHtml(author)}</div>""")
+        }
+        if (date.isNotEmpty()) {
+            append("""<div class="meta-date">${escapeHtml(date)}</div>""")
+        }
+        append("</div></div>")
+    }
+}
+
+private fun articleBody(post: Post, page: ArticlePage?): String {
+    if (post.bodyHtml.isNotBlank()) return post.bodyHtml
+    val fetched = page?.bodyHtml
+    if (!fetched.isNullOrBlank()) return fetched
+    return fallbackBody(post)
+}
+
+private fun fallbackBody(post: Post): String = buildString {
+    val imageUrl = post.imageUrl
+    if (!imageUrl.isNullOrBlank()) {
+        append("""<img class="cover" src="${escapeHtml(imageUrl)}" alt="">""")
+    }
+    if (post.summary.isNotBlank()) {
+        append("<p>${escapeHtml(post.summary)}</p>")
+    } else {
+        append("""<p><a href="${escapeHtml(post.url)}">Ver nota completa en el navegador</a></p>""")
+    }
 }
 
 private fun formatDate(publishedAt: Long): String {

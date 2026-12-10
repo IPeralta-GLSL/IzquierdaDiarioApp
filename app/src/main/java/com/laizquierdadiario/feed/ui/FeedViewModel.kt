@@ -28,7 +28,7 @@ data class TagFeedUiState(
 
 class FeedViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = PostRepository(PostRepository.createClient(application.cacheDir))
+    private val repository = PostRepository(PostRepository.sharedClient(application))
 
     private val _state = MutableStateFlow(FeedUiState())
     val state: StateFlow<FeedUiState> = _state.asStateFlow()

@@ -1,5 +1,6 @@
 package com.laizquierdadiario.feed.data
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
@@ -18,6 +19,15 @@ class PostRepository(private val client: OkHttpClient) {
 
     suspend fun fetchTag(url: String, forceNetwork: Boolean = false): List<Post> =
         fetchList(url, forceNetwork)
+
+    suspend fun fetchArticle(url: String): ArticlePage? =
+        withContext(Dispatchers.IO) {
+            try {
+                ArticlePage.parse(request(url, false), url)
+            } catch (e: Exception) {
+                null
+            }
+        }
 
     private suspend fun fetchList(url: String, forceNetwork: Boolean): List<Post> =
         withContext(Dispatchers.IO) {
@@ -89,6 +99,15 @@ class PostRepository(private val client: OkHttpClient) {
         const val HOME_URL = "https://www.laizquierdadiario.com/spip.php?page=sommaire"
         const val RSS_URL = "https://www.laizquierdadiario.com/spip.php?page=backend"
         private const val DEFAULT_AUTHOR = "La Izquierda Diario"
+        private var shared: OkHttpClient? = null
+
+        fun sharedClient(context: Context): OkHttpClient {
+            shared?.let { return it }
+            synchronized(this) {
+                shared?.let { return it }
+                return createClient(context.applicationContext.cacheDir).also { shared = it }
+            }
+        }
 
         fun createClient(cacheDir: File): OkHttpClient {
             val cache = Cache(File(cacheDir, "http_cache"), 32L * 1024L * 1024L)
