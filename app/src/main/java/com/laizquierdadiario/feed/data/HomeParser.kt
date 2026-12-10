@@ -14,9 +14,9 @@ object HomeParser {
         val document = Jsoup.parse(html, BASE_URL)
         val posts = LinkedHashMap<String, Post>()
 
-        document.select("div.noticia").forEach { element -> collect(posts, fromNoticia(element)) }
-        document.select("div.mm-item").forEach { element -> collect(posts, fromMultimedia(element)) }
         document.select("div.columnista").forEach { element -> collect(posts, fromColumnista(element)) }
+        document.select("div.mm-item").forEach { element -> collect(posts, fromMultimedia(element)) }
+        document.select("div.noticia").forEach { element -> collect(posts, fromNoticia(element)) }
         document.select("figcaption.caption-image").forEach { element -> collect(posts, fromCaption(element)) }
 
         return posts.values.toList()
@@ -65,7 +65,9 @@ object HomeParser {
             kicker = element.selectFirst(".mm-kicker")?.text()?.trim().orEmpty(),
             summary = "",
             author = authors.joinToString(" · "),
-            imageUrl = imageUrl(element)
+            imageUrl = imageUrl(element),
+            kind = PostKind.MULTIMEDIA,
+            duration = element.selectFirst(".mm-duracion")?.text()?.trim().orEmpty()
         )
     }
 
@@ -77,10 +79,12 @@ object HomeParser {
         return build(
             url = href,
             title = title,
-            kicker = "Columnistas",
+            kicker = "",
             summary = "",
             author = element.selectFirst(".lista-autor")?.text()?.trim().orEmpty(),
-            imageUrl = imageUrl(element)
+            imageUrl = null,
+            kind = PostKind.COLUMNIST,
+            authorAvatar = element.selectFirst(".lista-footer img")?.let { imageSource(it) }
         )
     }
 
@@ -118,6 +122,10 @@ object HomeParser {
 
     private fun imageUrl(container: Element): String? {
         val image = container.selectFirst("img") ?: return null
+        return imageSource(image)
+    }
+
+    private fun imageSource(image: Element): String? {
         val raw = when {
             image.hasAttr("data-src") && image.attr("data-src").isNotEmpty() -> image.attr("data-src")
             image.hasAttr("data-lazy-src") && image.attr("data-lazy-src").isNotEmpty() -> image.attr("data-lazy-src")
@@ -142,7 +150,10 @@ object HomeParser {
         kicker: String,
         summary: String,
         author: String,
-        imageUrl: String?
+        imageUrl: String?,
+        kind: PostKind = PostKind.NEWS,
+        authorAvatar: String? = null,
+        duration: String = ""
     ): Post {
         val absolute = Urls.absolute(url)
         return Post(
@@ -155,7 +166,10 @@ object HomeParser {
             imageUrl = imageUrl,
             publishedAt = 0L,
             tags = emptyList(),
-            bodyHtml = ""
+            bodyHtml = "",
+            kind = kind,
+            authorAvatar = authorAvatar,
+            duration = duration
         )
     }
 }

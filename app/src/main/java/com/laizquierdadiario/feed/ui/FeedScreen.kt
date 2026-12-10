@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.laizquierdadiario.feed.R
 import com.laizquierdadiario.feed.data.Post
+import com.laizquierdadiario.feed.data.PostKind
 import com.laizquierdadiario.feed.data.Tag
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,7 +100,7 @@ fun FeedScreen(
 
     val visiblePosts = remember(query, state.posts) {
         val needle = query.trim()
-        if (needle.isEmpty()) {
+        val base = if (needle.isEmpty()) {
             state.posts
         } else {
             state.posts.filter { post ->
@@ -110,6 +111,7 @@ fun FeedScreen(
                     post.tags.any { it.name.contains(needle, ignoreCase = true) }
             }
         }
+        base.sortedBy { it.kind.order }
     }
 
     Scaffold(
@@ -232,21 +234,44 @@ fun FeedScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    val lead = visiblePosts.first()
-                    item(key = "lead") {
-                        LeadStory(
-                            post = lead,
-                            onClick = { onOpen(lead) },
-                            onTagClick = onTagClick
-                        )
-                        Spacer(modifier = Modifier.height(20.dp))
-                        SectionHeader(title = "Últimas noticias")
+                    val news = visiblePosts.filter { it.kind == PostKind.NEWS }
+                    val columnists = visiblePosts.filter { it.kind == PostKind.COLUMNIST }
+                    val multimedia = visiblePosts.filter { it.kind == PostKind.MULTIMEDIA }
+                    if (news.isNotEmpty()) {
+                        val lead = news.first()
+                        item(key = "lead") {
+                            LeadStory(
+                                post = lead,
+                                onClick = { onOpen(lead) },
+                                onTagClick = onTagClick
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+                            SectionHeader(title = "Últimas noticias")
+                        }
+                        items(news.drop(1), key = { it.id }) { post ->
+                            NewsRow(
+                                post = post,
+                                onClick = { onOpen(post) }
+                            )
+                        }
                     }
-                    items(visiblePosts.drop(1), key = { it.id }) { post ->
-                        NewsRow(
-                            post = post,
-                            onClick = { onOpen(post) }
-                        )
+                    if (columnists.isNotEmpty()) {
+                        item(key = "columnistas") {
+                            Spacer(modifier = Modifier.height(24.dp))
+                            ColumnistSection(
+                                posts = columnists,
+                                onOpen = onOpen
+                            )
+                        }
+                    }
+                    if (multimedia.isNotEmpty()) {
+                        item(key = "multimedia") {
+                            Spacer(modifier = Modifier.height(24.dp))
+                            MultimediaSection(
+                                posts = multimedia,
+                                onOpen = onOpen
+                            )
+                        }
                     }
                     if (state.error != null) {
                         item(key = "error") {
