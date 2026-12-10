@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,11 +30,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -41,6 +40,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,8 +51,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -114,98 +116,26 @@ fun FeedScreen(
         base.sortedBy { it.kind.order }
     }
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
-            ) {
-                TopAppBar(
-                    title = {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                        ) {
-                            BrandBar(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .graphicsLayer {
-                                        translationX = -searchProgress * size.width
-                                        alpha = 1f - searchProgress
-                                    }
-                            )
-                            if (searching || searchProgress > 0.001f) {
-                                SearchField(
-                                    value = query,
-                                    onValueChange = { query = it },
-                                    focusRequester = focusRequester,
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .graphicsLayer {
-                                            translationX =
-                                                (1f - searchProgress) * size.width
-                                            alpha = searchProgress
-                                        }
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = {
-                            if (searching) closeSearch() else searching = true
-                        }) {
-                            Box(modifier = Modifier.size(24.dp)) {
-                                Icon(
-                                    imageVector = Icons.Filled.Search,
-                                    contentDescription = if (searching) null else "Buscar",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .graphicsLayer {
-                                            alpha = 1f - searchProgress
-                                            translationX = -searchProgress * 8f
-                                        }
-                                )
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = if (searching) "Cerrar búsqueda" else null,
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .graphicsLayer {
-                                            alpha = searchProgress
-                                            translationX = (1f - searchProgress) * 8f
-                                        }
-                                )
-                            }
-                        }
-                        IconButton(onClick = { if (!state.refreshing) onRefresh() }) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Actualizar",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    )
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
+    val barThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
+    val barProgress by remember(barThresholdPx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (listState.firstVisibleItemScrollOffset / barThresholdPx).coerceIn(0f, 1f)
             }
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { padding ->
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         PullToRefreshBox(
             isRefreshing = state.refreshing,
             onRefresh = onRefresh,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+            modifier = Modifier.fillMaxSize()
         ) {
             when {
                 state.loading && state.posts.isEmpty() -> LoadingState()
@@ -224,14 +154,11 @@ fun FeedScreen(
                 )
 
                 else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding(),
                     state = listState,
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 16.dp,
-                        bottom = 32.dp
-                    ),
+                    contentPadding = PaddingValues(bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     val news = visiblePosts.filter { it.kind == PostKind.NEWS }
@@ -246,12 +173,16 @@ fun FeedScreen(
                                 onTagClick = onTagClick
                             )
                             Spacer(modifier = Modifier.height(20.dp))
-                            SectionHeader(title = "Últimas noticias")
+                            SectionHeader(
+                                title = "Últimas noticias",
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
                         }
                         items(news.drop(1), key = { it.id }) { post ->
                             NewsRow(
                                 post = post,
-                                onClick = { onOpen(post) }
+                                onClick = { onOpen(post) },
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                     }
@@ -260,7 +191,8 @@ fun FeedScreen(
                             Spacer(modifier = Modifier.height(24.dp))
                             ColumnistSection(
                                 posts = columnists,
-                                onOpen = onOpen
+                                onOpen = onOpen,
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                     }
@@ -269,7 +201,8 @@ fun FeedScreen(
                             Spacer(modifier = Modifier.height(24.dp))
                             MultimediaSection(
                                 posts = multimedia,
-                                onOpen = onOpen
+                                onOpen = onOpen,
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                     }
@@ -282,12 +215,92 @@ fun FeedScreen(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 12.dp)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
                             )
                         }
                     }
                 }
             }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = barProgress))
+        ) {
+            TopAppBar(
+                title = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        BrandBar(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    translationX = -searchProgress * size.width
+                                    alpha = 1f - searchProgress
+                                }
+                        )
+                        if (searching || searchProgress > 0.001f) {
+                            SearchField(
+                                value = query,
+                                onValueChange = { query = it },
+                                focusRequester = focusRequester,
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer {
+                                        translationX =
+                                            (1f - searchProgress) * size.width
+                                        alpha = searchProgress
+                                    }
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        if (searching) closeSearch() else searching = true
+                    }) {
+                        Box(modifier = Modifier.size(24.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = if (searching) null else "Buscar",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer {
+                                        alpha = 1f - searchProgress
+                                        translationX = -searchProgress * 8f
+                                    }
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = if (searching) "Cerrar búsqueda" else null,
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer {
+                                        alpha = searchProgress
+                                        translationX = (1f - searchProgress) * 8f
+                                    }
+                            )
+                        }
+                    }
+                    IconButton(onClick = { if (!state.refreshing) onRefresh() }) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Actualizar",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent
+                )
+            )
         }
     }
 }
