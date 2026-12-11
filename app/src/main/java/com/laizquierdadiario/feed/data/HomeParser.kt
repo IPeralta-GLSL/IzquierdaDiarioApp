@@ -121,8 +121,9 @@ object HomeParser {
     }
 
     private fun imageUrl(container: Element): String? {
-        val image = container.selectFirst("img") ?: return null
-        return imageSource(image)
+        val image = container.selectFirst("img")
+        if (image != null) return imageSource(image)
+        return HtmlText.firstYouTubeImage(container.html())
     }
 
     private fun imageSource(image: Element): String? {

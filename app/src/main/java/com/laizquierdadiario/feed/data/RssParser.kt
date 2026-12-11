@@ -81,7 +81,8 @@ object RssParser {
                                 summary = HtmlText.firstParagraph(content),
                                 author = HtmlText.normalize(HtmlText.stripTags(author))
                                     .ifEmpty { DEFAULT_AUTHOR },
-                                imageUrl = HtmlText.firstImage(content)?.let { absoluteUrl(it) },
+                                imageUrl = (HtmlText.firstImage(content)
+                                    ?: HtmlText.firstYouTubeImage(content))?.let { absoluteUrl(it) },
                                 publishedAt = publishedAt,
                                 tags = parseTags(summary, subjects),
                                 bodyHtml = content

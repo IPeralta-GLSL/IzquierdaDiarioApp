@@ -287,7 +287,7 @@ private val TAG_HOOK_SCRIPT = """
 """
 
 private fun buildArticleHtml(post: Post, isDark: Boolean, page: ArticlePage?): String {
-    val body = embedVideos(articleBody(post, page))
+    val body = upgradeImages(embedVideos(articleBody(post, page)))
     val background = if (isDark) "#0b0b0c" else "#ffffff"
     val foreground = if (isDark) "#d7dadc" else "#1a1a1b"
     val muted = if (isDark) "#818384" else "#7c7c7c"
@@ -519,11 +519,22 @@ private fun videoCard(id: String): String =
     """
     <a class="video-link" href="https://www.youtube.com/watch?v=$id">
     <span class="video-thumb">
-    <img src="https://i.ytimg.com/vi/$id/hqdefault.jpg" alt="YouTube" onerror="this.style.display='none'">
+    <img src="https://i.ytimg.com/vi/$id/maxresdefault.jpg" alt="YouTube" onerror="this.onerror=function(){this.style.display='none'};this.src='https://i.ytimg.com/vi/$id/hqdefault.jpg'">
     <span class="video-play"></span>
     </span>
     </a>
     """.trimIndent()
+
+private val imgSrcPattern = Regex("(<img[^>]*src\\s*=\\s*[\"'])([^\"']+)([\"'])", RegexOption.IGNORE_CASE)
+
+private fun upgradeImages(html: String): String =
+    imgSrcPattern.replace(html) { match ->
+        val original = match.groupValues[2]
+        val hi = Urls.hiRes(original) ?: return@replace match.value
+        val jsSafe = original.replace("\\", "\\\\").replace("'", "\\'")
+        match.groupValues[1] + hi + match.groupValues[3] +
+            " onerror=\"this.onerror=null;this.src='$jsSafe'\""
+    }
 
 private fun articleBody(post: Post, page: ArticlePage?): String {
     if (post.bodyHtml.isNotBlank()) return post.bodyHtml

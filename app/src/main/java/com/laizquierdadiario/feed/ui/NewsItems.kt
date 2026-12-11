@@ -25,6 +25,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +43,28 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.laizquierdadiario.feed.data.Post
 import com.laizquierdadiario.feed.data.Tag
+import com.laizquierdadiario.feed.data.Urls
 import com.laizquierdadiario.feed.util.TimeAgo
+
+@Composable
+fun PostImage(
+    url: String?,
+    modifier: Modifier = Modifier,
+    large: Boolean = false,
+    contentScale: ContentScale = ContentScale.Crop,
+    contentDescription: String? = null
+) {
+    if (url.isNullOrBlank()) return
+    val sources = remember(url, large) { Urls.sources(url, large) }
+    var model by remember(url, large) { mutableStateOf(sources.first) }
+    AsyncImage(
+        model = model,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        modifier = modifier,
+        onError = { if (model != sources.second) model = sources.second }
+    )
+}
 
 @Composable
 fun LeadStory(
@@ -52,19 +77,16 @@ fun LeadStory(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.75f)
+                .aspectRatio(0.85f)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(onClick = onClick)
         ) {
-            val image = post.imageUrl
-            if (!image.isNullOrBlank()) {
-                AsyncImage(
-                    model = image,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            PostImage(
+                url = post.imageUrl,
+                large = true,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -197,9 +219,8 @@ fun NewsRow(post: Post, onClick: () -> Unit, modifier: Modifier = Modifier) {
             }
             if (!post.imageUrl.isNullOrBlank()) {
                 Spacer(modifier = Modifier.width(14.dp))
-                AsyncImage(
-                    model = post.imageUrl,
-                    contentDescription = null,
+                PostImage(
+                    url = post.imageUrl,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(width = 118.dp, height = 80.dp)
@@ -394,9 +415,9 @@ private fun MultimediaItem(post: Post, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xFF1E1E20))
         ) {
-            AsyncImage(
-                model = post.imageUrl,
-                contentDescription = null,
+            PostImage(
+                url = post.imageUrl,
+                large = true,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
