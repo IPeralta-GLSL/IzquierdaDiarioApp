@@ -7,7 +7,11 @@ import java.util.Locale
 data class ArticlePage(
     val bodyHtml: String,
     val authorAvatar: String?,
-    val publishedAt: Long
+    val publishedAt: Long,
+    val title: String = "",
+    val kicker: String = "",
+    val summary: String = "",
+    val author: String = ""
 ) {
 
     companion object {
@@ -42,10 +46,24 @@ data class ArticlePage(
             val avatarElement = document.selectFirst(".box-autores-articulo .box__autor-articulo img")
                 ?: document.selectFirst(".contenedor-articulo-autor__img img")
             val dateText = document.selectFirst(".bajada-articulo .date")?.text().orEmpty()
+            val heading = document.selectFirst(".header-articulo h1")
+            val fullTitle = heading?.text()?.trim().orEmpty()
+            val kicker = heading?.selectFirst("span")?.text()?.trim().orEmpty()
+            val title = if (kicker.isNotEmpty() && fullTitle.startsWith(kicker)) {
+                fullTitle.substring(kicker.length).trim()
+            } else {
+                fullTitle
+            }
+            val summary = document.selectFirst(".bajada-articulo p")?.text()?.trim().orEmpty()
+            val author = document.selectFirst(".box-autores-articulo .autor-articulo")?.text()?.trim().orEmpty()
             return ArticlePage(
                 bodyHtml = body,
                 authorAvatar = avatarSource(avatarElement),
-                publishedAt = parseDate(dateText)
+                publishedAt = parseDate(dateText),
+                title = title,
+                kicker = kicker,
+                summary = summary,
+                author = author
             )
         }
 

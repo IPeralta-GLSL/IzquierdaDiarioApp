@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.laizquierdadiario.feed.data.Post
+import com.laizquierdadiario.feed.data.Urls
 import com.laizquierdadiario.feed.ui.ArticleScreen
 import com.laizquierdadiario.feed.ui.FeedScreen
 import com.laizquierdadiario.feed.ui.FeedViewModel
@@ -57,10 +59,26 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            var openUrl by rememberSaveable { mutableStateOf<String?>(null) }
+            var articleStack by rememberSaveable { mutableStateOf("") }
             var openSettings by rememberSaveable { mutableStateOf(false) }
-            val openPost = state.posts.firstOrNull { it.url == openUrl }
-                ?: tagState.posts.firstOrNull { it.url == openUrl }
+            val openUrl = articleStack.substringAfterLast('\n').ifEmpty { null }
+            val openPost = openUrl?.let { url ->
+                val key = Urls.normalize(url)
+                state.posts.firstOrNull { Urls.normalize(it.url) == key }
+                    ?: tagState.posts.firstOrNull { Urls.normalize(it.url) == key }
+                    ?: Post(
+                        id = key,
+                        url = url,
+                        title = "",
+                        kicker = "",
+                        summary = "",
+                        author = "",
+                        imageUrl = null,
+                        publishedAt = 0L,
+                        tags = emptyList(),
+                        bodyHtml = ""
+                    )
+            }
             val feedListState = rememberLazyListState()
             val tagListState = rememberLazyListState()
 
@@ -75,33 +93,42 @@ class MainActivity : ComponentActivity() {
             AppTheme(darkTheme = isDark) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     when {
-                        openPost != null -> ArticleScreen(
-                            post = openPost,
-                            isDark = isDark,
-                            onBack = { openUrl = null },
-                            onTagClick = { tag ->
-                                openUrl = null
-                                feedViewModel.openTag(tag)
+                    openPost != null -> ArticleScreen(
+                        post = openPost,
+                        isDark = isDark,
+                        onBack = {
+                            articleStack =
+                                if ('\n' in articleStack) articleStack.substringBeforeLast('\n') else ""
+                        },
+                        onTagClick = { tag ->
+                            articleStack = ""
+                            feedViewModel.openTag(tag)
+                        },
+                        onOpenPost = { url ->
+                            if (url != openUrl) {
+                                articleStack =
+                                    if (articleStack.isEmpty()) url else "$articleStack\n$url"
                             }
-                        )
+                        }
+                    )
 
-                        tagState.tag != null -> TagFeedScreen(
-                            state = tagState,
-                            listState = tagListState,
-                            onRefresh = feedViewModel::refreshTag,
-                            onBack = feedViewModel::closeTag,
-                            onOpen = { post -> openUrl = post.url },
-                            onTagClick = { tag -> feedViewModel.openTag(tag) }
-                        )
+                    tagState.tag != null -> TagFeedScreen(
+                        state = tagState,
+                        listState = tagListState,
+                        onRefresh = feedViewModel::refreshTag,
+                        onBack = feedViewModel::closeTag,
+                        onOpen = { post -> articleStack = post.url },
+                        onTagClick = { tag -> feedViewModel.openTag(tag) }
+                    )
 
-                        else -> FeedScreen(
-                            state = state,
-                            listState = feedListState,
-                            onOpenSettings = { openSettings = true },
-                            onRefresh = feedViewModel::refresh,
-                            onOpen = { post -> openUrl = post.url },
-                            onTagClick = { tag -> feedViewModel.openTag(tag) }
-                        )
+                    else -> FeedScreen(
+                        state = state,
+                        listState = feedListState,
+                        onOpenSettings = { openSettings = true },
+                        onRefresh = feedViewModel::refresh,
+                        onOpen = { post -> articleStack = post.url },
+                        onTagClick = { tag -> feedViewModel.openTag(tag) }
+                    )
                     }
 
                     AnimatedVisibility(
