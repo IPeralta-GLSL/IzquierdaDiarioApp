@@ -287,7 +287,12 @@ private val TAG_HOOK_SCRIPT = """
 """
 
 private fun buildArticleHtml(post: Post, isDark: Boolean, page: ArticlePage?): String {
-    val body = upgradeImages(embedVideos(articleBody(post, page)))
+    val body = withSocialScripts(themeTweets(upgradeImages(embedVideos(articleBody(post, page))), isDark))
+    val instagramDarkCss = if (isDark) {
+        "iframe[src*=\"instagram.com\"] { filter: invert(0.92) hue-rotate(180deg); border-radius: 8px; background: #111114; }"
+    } else {
+        ""
+    }
     val background = if (isDark) "#0b0b0c" else "#ffffff"
     val foreground = if (isDark) "#d7dadc" else "#1a1a1b"
     val muted = if (isDark) "#818384" else "#7c7c7c"
@@ -444,6 +449,7 @@ private fun buildArticleHtml(post: Post, isDark: Boolean, page: ArticlePage?): S
             color: $muted; font-size: 14px;
         }
         iframe { max-width: 100%; width: 100%; height: 250px; border: none; border-radius: 8px; }
+        $instagramDarkCss
         </style>
         </head>
         <body>
@@ -524,6 +530,28 @@ private fun videoCard(id: String): String =
     </span>
     </a>
     """.trimIndent()
+
+private val tweetPattern = Regex("<blockquote\\b[^>]*twitter-tweet[^>]*>", RegexOption.IGNORE_CASE)
+private val dataThemePattern = Regex("\\sdata-theme\\s*=\\s*[\"'][^\"']*[\"']", RegexOption.IGNORE_CASE)
+
+private fun themeTweets(html: String, isDark: Boolean): String {
+    val theme = if (isDark) "dark" else "light"
+    return tweetPattern.replace(html) { match ->
+        val cleaned = dataThemePattern.replace(match.value, "")
+        cleaned.dropLast(1) + " data-theme=\"$theme\">"
+    }
+}
+
+private fun withSocialScripts(html: String): String {
+    val sb = StringBuilder(html)
+    if (html.contains("twitter-tweet") && !html.contains("widgets.js")) {
+        sb.append("""<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>""")
+    }
+    if (html.contains("instagram") && !html.contains("embed.js")) {
+        sb.append("""<script async src="https://www.instagram.com/embed.js"></script>""")
+    }
+    return sb.toString()
+}
 
 private val imgSrcPattern = Regex("(<img[^>]*src\\s*=\\s*[\"'])([^\"']+)([\"'])", RegexOption.IGNORE_CASE)
 
